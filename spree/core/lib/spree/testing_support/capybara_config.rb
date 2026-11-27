@@ -43,3 +43,28 @@ Capybara.register_driver :selenium_chrome_headless do |app|
 
   Capybara::Selenium::Driver.new(app, browser: :chrome, options: options)
 end
+
+# Chrome 158+ rejects `Storage.clearDataForOrigin` with origin "*", which Capybara 3.40 sends on every
+# session reset ("invalid argument: * is not a valid URL"). Fall back to clearing cookies and the app
+# server's own origin, which is what the wildcard achieved for our test runs.
+module Spree
+  module TestingSupport
+    module ChromeWildcardStorageReset
+      private
+
+      def execute_cdp(cmd, params = {})
+        super
+      rescue ::Selenium::WebDriver::Error::InvalidArgumentError
+        raise unless cmd == 'Storage.clearDataForOrigin' && params[:origin] == '*'
+
+        super('Network.clearBrowserCookies')
+        origin = Capybara.current_session.server&.base_url
+        super(cmd, params.merge(origin: origin)) if origin
+      end
+    end
+  end
+end
+
+if defined?(Capybara::Selenium::Driver::ChromeDriver)
+  Capybara::Selenium::Driver::ChromeDriver.prepend(Spree::TestingSupport::ChromeWildcardStorageReset)
+end
