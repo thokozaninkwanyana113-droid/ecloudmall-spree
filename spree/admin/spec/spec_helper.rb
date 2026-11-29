@@ -103,6 +103,8 @@ RSpec.configure do |config|
 
   config.before(:each) do
     reset_spree_preferences
+    # Some specs switch locale (e.g. :de); don't let it leak into the next example
+    I18n.locale = I18n.default_locale
   end
 
   config.include FactoryBot::Syntax::Methods
